@@ -1,0 +1,24 @@
+# ----------------------------------------------------------------------------
+# Secrets and tenant-specific configuration — NEVER commit these.
+# ----------------------------------------------------------------------------
+config/MigrationConfig.psd1
+*.secret
+*secret*
+*-initial-passwords.csv
+
+# ----------------------------------------------------------------------------
+# Generated artefacts (inventories, batch CSVs, reports, maps).
+# ----------------------------------------------------------------------------
+export/
+logs/
+
+# Keep the example config and any explicitly tracked samples.
+!config/MigrationConfig.example.psd1
+
+# ----------------------------------------------------------------------------
+# OS / editor noise.
+# ----------------------------------------------------------------------------
+Thumbs.db
+.DS_Store
+.vs/
+*.user
