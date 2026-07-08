@@ -7,9 +7,22 @@
 .DESCRIPTION
     Initiated from the SOURCE tenant. Reads a site-map CSV (SourceSiteUrl,
     TargetSiteUrl) and calls Start-SPOCrossTenantSiteContentMove for each pair.
-    The target site collections must already exist in the target tenant.
 
-    Like OneDrive moves, this is a one-time move with no incremental pass.
+    IMPORTANT - two constraints that are easy to get wrong:
+      * LICENSE: native cross-tenant SITE moves require the "Cross-Tenant Shared
+        Data Migration" SKU (per-100 GB, Enterprise Agreement only). This is a
+        DIFFERENT license from the per-user "Cross-Tenant User Data Migration"
+        SKU that covers mailboxes and OneDrive. Without it, this script cannot
+        run - use the license-free fallback in 44-Export-SharePointSiteContent.ps1
+        (download) + the free SharePoint Migration Tool (SPMT) to re-upload.
+      * TARGET SITE: the target site must NOT already exist - the move fails if
+        it does, and cannot merge/overwrite. For group-connected sites, use
+        Start-SPOCrossTenantGroupContentMove (alias-based) instead, with the
+        target M365 Group pre-created so its alias matches the target site URL.
+
+    This script only handles STANDALONE (non-group) sites via
+    Start-SPOCrossTenantSiteContentMove. Like OneDrive moves, it is a one-time
+    move with no incremental pass.
 
 .PARAMETER ConfigPath
     Path to the populated MigrationConfig.psd1.

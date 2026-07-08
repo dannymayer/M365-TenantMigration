@@ -33,6 +33,7 @@ $requiredModules = @(
     'Microsoft.Graph',
     'ExchangeOnlineManagement',
     'Microsoft.Online.SharePoint.PowerShell',
+    'PnP.PowerShell',                          # file-level SPO access for the content-download fallback (script 44)
     'PSScriptAnalyzer',
     'Pester'
 )

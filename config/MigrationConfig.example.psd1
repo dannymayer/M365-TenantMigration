@@ -84,5 +84,10 @@
         ExportRoot = '.\export'
         LogRoot    = '.\logs'
         UserMap    = '.\export\user-map.csv'   # SourceUpn,TargetUpn,Alias mapping
+
+        # SharePoint content fallback (used when the Cross-Tenant Shared Data
+        # Migration SKU is unavailable; see 44-Export-SharePointSiteContent.ps1).
+        SiteMap            = '.\export\site-map.csv'   # SourceSiteUrl,TargetSiteUrl,Include
+        ContentStagingRoot = '.\staging'               # local file share for downloaded SPO content (SPMT upload source)
     }
 }

@@ -96,7 +96,7 @@ try {
         }
     }
 
-    Write-MigrationLog -Message 'Group/Team shells created. Move associated SharePoint libraries with script 42. Channel conversations require a third-party tool if needed.' -Level Warning
+    Write-MigrationLog -Message 'Group/Team shells created (each provisions a target SharePoint site). Move the document-library CONTENT with script 44 (download) + SPMT upload if the Cross-Tenant Shared Data Migration SKU is unavailable, or script 42 if it is. Channel conversations require a third-party tool if needed.' -Level Warning
 }
 catch {
     Write-MigrationLog -Message "Teams/Groups migration failed: $($_.Exception.Message)" -Level Error
