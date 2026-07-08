@@ -10,10 +10,12 @@ config/MigrationConfig.psd1
 # Generated artefacts (inventories, batch CSVs, reports, maps).
 # ----------------------------------------------------------------------------
 export/
+exports/
 logs/
 
 # Keep the example config and any explicitly tracked samples.
 !config/MigrationConfig.example.psd1
+config/*.csv
 
 # ----------------------------------------------------------------------------
 # OS / editor noise.

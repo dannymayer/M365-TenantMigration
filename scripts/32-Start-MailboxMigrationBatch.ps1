@@ -63,10 +63,24 @@ try {
     $endpointName = $cfg.MailboxMigration.MigrationEndpointName
 
     # Validate the endpoint can reach the source before committing the batch.
+    # Test-MigrationServerAvailability is a one-shot check: it returns Result='Failed'
+    # on any transient fault (e.g. ServerTooBusy while the cross-tenant OAuth trust is
+    # still propagating, which can take up to 24-48h). The migration batch engine, by
+    # contrast, retries transient MRSProxy faults automatically for hours. So a transient
+    # failure here must NOT block submission — we warn and proceed, and let MRS retry.
+    # A permanent failure (bad endpoint, access denied) is surfaced as a terminating error.
     $sampleMailbox = (Import-Csv -LiteralPath $cfg.Paths.UserMap | Select-Object -First 1).TargetUpn
     Write-MigrationLog -Message "Validating migration endpoint '$endpointName' with test mailbox $sampleMailbox..." -Level Info
-    Test-MigrationServerAvailability -Endpoint $endpointName -TestMailbox $sampleMailbox -ErrorAction Stop | Out-Null
-    Write-MigrationLog -Message 'Endpoint validation succeeded.' -Level Success
+    $availability = Test-MigrationServerAvailability -Endpoint $endpointName -TestMailbox $sampleMailbox -ErrorAction Stop
+    if ($availability.Result -eq 'Success') {
+        Write-MigrationLog -Message 'Endpoint validation succeeded.' -Level Success
+    }
+    elseif ($availability.ErrorDetail -match 'Transient|ServerTooBusy') {
+        Write-MigrationLog -Message "Endpoint connectivity test returned a TRANSIENT fault (likely cross-tenant trust still propagating). Submitting the batch anyway; MRS will retry automatically. Message: $($availability.Message)" -Level Warning
+    }
+    else {
+        throw "Endpoint validation failed with a non-transient error: $($availability.Message)"
+    }
 
     # Build the batch CSV (cross-tenant batches expect an EmailAddress column of
     # the source primary SMTP / target object identity).
@@ -75,6 +89,11 @@ try {
         Where-Object { $_.TargetUpn } |
         Select-Object @{ Name = 'EmailAddress'; Expression = { $_.TargetUpn } } |
         Export-Csv -Path $batchCsvPath -NoTypeInformation -Encoding UTF8
+
+    # Resolve to an absolute path: [System.IO.File]::ReadAllBytes resolves relative
+    # paths against .NET's CurrentDirectory (the user profile), not PowerShell's
+    # location, so a relative path here would be read from the wrong directory.
+    $batchCsvPath = (Resolve-Path -LiteralPath $batchCsvPath).ProviderPath
     Write-MigrationLog -Message "Batch CSV written to $batchCsvPath." -Level Info
 
     if ($PSCmdlet.ShouldProcess($BatchName, 'Create cross-tenant migration batch')) {

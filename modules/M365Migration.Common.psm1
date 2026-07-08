@@ -128,8 +128,9 @@ function Set-MigrationConfigValue {
     $updated = [regex]::Replace($content, $pattern, "`${1}$Value`${2}")
 
     if ($PSCmdlet.ShouldProcess($Path, "Set $Key = '$Value'")) {
-        # Preserve UTF-8 without BOM across PS 5.1 and 7+.
-        [System.IO.File]::WriteAllText($Path, $updated, (New-Object System.Text.UTF8Encoding($false)))
+        # Resolve to absolute path: [System.IO.File] uses the .NET working directory, not PS's.
+        $resolvedPath = (Resolve-Path -LiteralPath $Path).ProviderPath
+        [System.IO.File]::WriteAllText($resolvedPath, $updated, (New-Object System.Text.UTF8Encoding($false)))
         Write-MigrationLog -Message "Updated '$Key' in $Path." -Level Success
     }
 }
@@ -298,7 +299,10 @@ function Connect-MigrationExchange {
         throw "ExchangeOnlineManagement module not found. Run 00-Install-Prerequisites.ps1 first."
     }
 
-    $params = @{ ShowBanner = $false; ErrorAction = 'Stop' }
+    # DisableWAM: WAM (Windows Authentication Manager) crashes in embedded terminals
+    # (VS Code, Windows Terminal) with a NullReferenceException on RuntimeBroker.
+    # Disabling it forces the standard browser popup, which works in all contexts.
+    $params = @{ ShowBanner = $false; DisableWAM = $true; ErrorAction = 'Stop' }
     if ($UserPrincipalName) { $params['UserPrincipalName'] = $UserPrincipalName }
     if ($Organization)      { $params['Organization'] = $Organization }
 
@@ -307,7 +311,24 @@ function Connect-MigrationExchange {
         Connect-ExchangeOnline @params
     }
     catch {
-        throw "Exchange Online connection failed: $($_.Exception.Message)"
+        # If browser auth also fails, fall back to device code flow (-Device).
+        $stackText = if ($_.Exception.StackTrace) { $_.Exception.StackTrace } else { '' }
+        if (-not $stackText -and $_.Exception.InnerException) {
+            $stackText = if ($_.Exception.InnerException.StackTrace) { $_.Exception.InnerException.StackTrace } else { '' }
+        }
+        if ($stackText -match 'RuntimeBroker') {
+            Write-MigrationLog -Message 'Browser auth unavailable; retrying with device code authentication.' -Level Warning
+            $params['Device'] = $true
+            try {
+                Connect-ExchangeOnline @params
+            }
+            catch {
+                throw "Exchange Online connection failed: $($_.Exception.Message)"
+            }
+        }
+        else {
+            throw "Exchange Online connection failed: $($_.Exception.Message)"
+        }
     }
     Write-MigrationLog -Message "Connected to Exchange Online." -Level Success
 }
@@ -336,7 +357,9 @@ function Connect-MigrationSPO {
 
     Write-MigrationLog -Message "Connecting to SharePoint Online ($AdminUrl)..." -Level Info
     try {
-        Connect-SPOService -Url $AdminUrl -ErrorAction Stop
+        # ModernAuth forces OAuth 2.0; UseSystemBrowser avoids WAM, which crashes in
+        # embedded terminals (VS Code, Windows Terminal) with a NullReferenceException.
+        Connect-SPOService -Url $AdminUrl -ModernAuth $true -UseSystemBrowser $true -ErrorAction Stop
     }
     catch {
         throw "SharePoint Online connection failed: $($_.Exception.Message)"

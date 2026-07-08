@@ -17,6 +17,22 @@
 
 .EXAMPLE
     .\33-Get-MailboxMigrationStatus.ps1 -ConfigPath ..\config\MigrationConfig.psd1 -BatchName Wave1
+
+.NOTES
+    This overview table truncates the Error column (Format-Table). For the FULL,
+    untruncated error and the underlying move log — essential for diagnosing a stuck
+    or failed user — query the per-user statistics directly:
+
+        Get-MigrationUserStatistics -Identity <user> | Format-List Status,StatusDetail,Error
+        $s = Get-MigrationUserStatistics -Identity <user> -IncludeReport
+        $s.Report.Entries  | Select -Last 30 | fl CreationTime,Type,Message   # why it is stalled
+        $s.Report.Failures | Select -Last 5  | fl DateTime,FailureType,Message
+
+    Common signatures (see RUNBOOK.md §11 / §11a):
+      * "mrsproxy.svc unavailable / ServerTooBusy"  -> endpoint ApplicationId blank / trust (§11)
+      * "NotAcceptedDomainException"                -> source vanity domain on target MailUser
+      * "CrossTenantMigrationWithoutLicense..."     -> missing Cross-Tenant migration license
+      * "Unresolvable property tag" then "quarantined" -> corrupt named property in source shard (§11a)
 #>
 
 [CmdletBinding()]

@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(dir \"c:\\\\Repos\\\\M365-TenantMigration\" /s /b)",
+      "mcp__claude_ai_Microsoft_Learn__microsoft_docs_search",
+      "PowerShell($errors = $null; [void][System.Management.Automation.Language.Parser]::ParseFile\\('c:\\\\Repos\\\\M365-TenantMigration\\\\scripts\\\\30-Initialize-MailboxMigrationTrust.ps1', [ref]$null, [ref]$errors\\); if \\($errors\\) { $errors | Format-List } else { \"Parse OK\" }; Invoke-ScriptAnalyzer -Path 'c:\\\\Repos\\\\M365-TenantMigration\\\\scripts\\\\30-Initialize-MailboxMigrationTrust.ps1' -Settings 'c:\\\\Repos\\\\M365-TenantMigration\\\\PSScriptAnalyzerSettings.psd1' | Format-Table RuleName, Severity, Line, Message -AutoSize)",
+      "mcp__claude_ai_Microsoft_Learn__microsoft_docs_fetch"
+    ]
+  }
+}

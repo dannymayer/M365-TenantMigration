@@ -121,6 +121,80 @@ still require a person in a browser or a different tenant's admin:
   recreated.
 - **Not supported** in GCC / GCC High / DoD clouds for SPO cross-tenant moves.
 
+## Troubleshooting & operational notes
+
+Hard-won lessons from real runs. Full diagnostic ladder in
+**[RUNBOOK.md §11](RUNBOOK.md)**; a complete **by-hand fallback procedure** (drive
+the migration with native cmdlets when the scripts are blocked) is in
+**[RUNBOOK.md §12](RUNBOOK.md)**.
+
+- **The migration endpoint MUST be created with `-ApplicationId` (and `RemoteTenant`
+  = the source `.onmicrosoft.com` domain, not the GUID).** `-Credentials` alone is not
+  enough — without `-ApplicationId` the endpoint's `ApplicationId` is **blank**, it
+  can't run the OAuth flow, and *every* move (and `Test-MigrationServerAvailability`)
+  fails with *"connection to outlook.office.com could not be completed / mrsproxy.svc
+  unavailable / ServerTooBusy."* This looks exactly like a trust/consent/secret
+  problem and is none of those. After creating the endpoint, **verify**
+  `Get-MigrationEndpoint … | fl ApplicationId` is populated; a blank one can't be
+  repaired with `Set-MigrationEndpoint` (delete and recreate). Prove the app itself is
+  fine independently with a direct client-credentials token request against the source
+  authority (a token with `roles: Mailbox.Migration` = app/consent/secret all good).
+  Script 30 now passes `-ApplicationId` and the source domain. *(A brand-new secret can
+  occasionally need a few minutes, but that is rare next to the blank-ApplicationId
+  cause.)*
+- **Never `ConvertFrom-SecureString` the app secret.** Pass `$app.ClientSecret` (a
+  `securestring`) from `05` straight into `30`'s `-ApplicationSecret`. Converting it
+  yields a DPAPI-encrypted **blob** (hundreds of chars) that fails identically to the
+  endpoint error above. A real secret is ~40 chars; script 30 now guards against an
+  over-long value.
+- **WAM auth-broker crash in VS Code / Windows Terminal.** `Connect-ExchangeOnline`
+  can throw `RuntimeBroker` `NullReferenceException` in embedded terminals. The
+  module's `Connect-MigrationExchange` sets `-DisableWAM $true` to avoid it; use the
+  same flag for any by-hand `Connect-ExchangeOnline`.
+- **`ExternalEmailAddress` on the target MailUser = the SOURCE `.onmicrosoft.com`
+  routing domain**, not the target's `TargetDeliveryDomain`. The wrong one causes a
+  `SMTP:… is already being used` proxy conflict.
+- **B2B guests block MailUser creation.** Migrating users that already exist as B2B
+  guests appear as **MailContacts**; script 31 removes the contact and the Entra
+  guest (and purges the soft-deleted object) before creating the MailUser.
+- **Create the MailUser atomically with `New-MailUser`.** Pre-creating the Entra ID
+  user (`New-MgUser`) then linking causes a persistent *"A server side error has
+  occurred."* (`Enable-MailUser` is on-premises only — it does not exist in EXO.)
+- **Whole batch stuck `Syncing` at 0 items with `mrsproxy.svc` "ServerTooBusy".**
+  **First check the endpoint `ApplicationId` (above)** — a blank one is the most common
+  real cause and fails permanently. Once that's verified, a *transient* version can be
+  cross-tenant trust still propagating (hours; up to 24–48 h); the **batch retries
+  transients automatically** while `Test-MigrationServerAvailability` (a one-shot) does
+  not, so script 32 treats a transient pre-check as a warning and proceeds. If it
+  persists after config, consent, secret, `ApplicationId`, and a **hand-built endpoint**
+  all verify, it is a **Microsoft backend issue** → open a **Sev A** case.
+- **`NotAcceptedDomainException` on the move.** The target MailUser carries a **source
+  vanity-domain** proxy (SMTP **or** SIP) that isn't an accepted domain in the target
+  until cutover. Script 31 now stamps only target-accepted domains (+ the X500) and
+  defers the vanity addresses to cutover.
+- **`MigrationRecipientNotFoundException` / target MailUser soft-deleted.** Caused by
+  **target-object churn** — don't let multiple admins delete/re-create the target
+  MailUsers mid-wave. Re-created objects also **lose their licenses** (re-assign). Some
+  `#EXT#` guests are legitimate collaborators — never bulk-delete guests; restore
+  innocent ones with `Restore-MgDirectoryDeletedItem`.
+- **A single mailbox stalls ~10% / 0 items, then `Job is quarantined`** (log loops on
+  *"Failed to convert property tag … Unresolvable property tag"* during *"Shard mailbox
+  … merged"*). Corrupt **named property in a source shard** — *not* a quota issue
+  (verify with CSS-Exchange `Test-MailboxExtendedProperty.ps1`). A fresh move request
+  clears transient corruption; a deterministic one quarantines → **Microsoft support**
+  (export the report with `-IncludeReport -DiagnosticInfo 'showtimeslots,verbose'`). See
+  **[RUNBOOK.md §11a](RUNBOOK.md)**.
+- **`Set-Mailbox -AttributesToClear` is on-premises only** — you cannot clear a stale
+  `MailboxMoveRemoteHostName` on an EXO source that way. Release a stuck move by
+  removing the migration user/batch on the **target**; the source clears on its own
+  (`MailboxMoveStatus: None` = not locked, safe to re-run).
+- **Cross-Tenant User Data Migration license is mandatory** (either source or target
+  user) or the move throws `CrossTenantMigrationWithoutLicensePermanentException`.
+- **.NET file APIs and relative paths.** `[System.IO.File]::ReadAllBytes` resolves
+  relative paths against the process working directory (the user profile), not the
+  PowerShell location — resolve to an absolute path first (`Resolve-Path
+  … .ProviderPath`).
+
 ## Testing & linting
 
 ```powershell

@@ -7,6 +7,10 @@
 # Tenant IDs must be the GUID (not the domain) wherever a *.TenantId field is used,
 # because the Exchange organization-relationship cmdlets require the GUID.
 #
+# NOTE: SourceTenant.InitialDomain (the *.onmicrosoft.com value) is used as the
+# migration endpoint's -RemoteTenant (script 30). The endpoint wants the source
+# .onmicrosoft.com DOMAIN there, not the GUID — keep this value accurate.
+#
 
 @{
 
