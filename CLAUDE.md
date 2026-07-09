@@ -38,7 +38,7 @@ Invoke-ScriptAnalyzer -Path .\modules -Recurse -Settings .\PSScriptAnalyzerSetti
 
 ### Module + Scripts Pattern
 
-All 17 scripts import `.\modules\M365Migration.Common.psm1` at startup. The module provides the only shared state (config, logging, connections); scripts do not share state with each other.
+Every script imports `.\modules\M365Migration.Common.psm1` at startup. The module provides the only shared state (config, logging, connections); scripts do not share state with each other.
 
 **Module exports:**
 - `Import-MigrationConfig` / `Set-MigrationConfigValue` — loads `MigrationConfig.psd1`; write-back preserves comments

@@ -736,6 +736,61 @@ $s.Report.Failures | Select -Last 5  | fl DateTime,FailureType,Message
 
 ---
 
+## 11b. Abandoning a quarantined user and provisioning a fresh mailbox
+
+When you can't wait for the Microsoft case in §11a and just need the user working in
+Outlook, abandon the native move and let their **existing licence** build a fresh,
+empty target mailbox. Import their history from PST afterwards.
+
+**Symptom:** the user can't sign into Outlook while others can. The target object is a
+**MailUser with a licence but no mailbox** — the source `ExchangeGuid` stamped by
+script 31 holds provisioning back waiting for a move that will never finish:
+```powershell
+Get-User    <TargetUpn> | fl RecipientTypeDetails,PreviousRecipientTypeDetails   # MailUser / None
+Get-Mailbox <TargetUpn> -ErrorAction SilentlyContinue                            # nothing = no mailbox
+Get-MailUser <TargetUpn> | fl ExchangeGuid,ArchiveGuid,ExternalEmailAddress      # non-zero ExchangeGuid = the block
+Get-MgUserLicenseDetail -UserId <TargetUpn>                                       # confirm an Exchange SKU is present
+```
+
+**Scripted:** `34-Reset-TargetMailUser.ps1 -Identity <TargetUpn>` (run `-WhatIf` first)
+does the whole toggle safely. Or by hand, in this order:
+```powershell
+# 1. RESCUE FIRST - export the SOURCE mailbox to PST before touching anything (see below).
+# 2. Remove the Exchange licence SKU (forces a clean re-provision on re-add)
+Set-MgUserLicense -UserId <TargetUpn> -RemoveLicenses @('<ExchangeSkuId>') -AddLicenses @()
+# 3. Clear the stamped GUID(s)
+Set-MailUser <TargetUpn> -ExchangeGuid ([Guid]::Empty)      # and -ArchiveGuid ([Guid]::Empty) if stamped
+# 4. UsageLocation is required before Exchange will provision
+Update-MgUser -UserId <TargetUpn> -UsageLocation US
+# 5. Re-add the licence -> a fresh mailbox provisions in minutes to ~1 hour
+Set-MgUserLicense -UserId <TargetUpn> -AddLicenses @(@{SkuId='<ExchangeSkuId>'}) -RemoveLicenses @()
+Get-Mailbox <TargetUpn> -ErrorAction SilentlyContinue       # re-run until it returns
+# 6. Stamp the primary (EXO Set-Mailbox has NO -PrimarySmtpAddress; use -WindowsEmailAddress)
+Set-Mailbox <TargetUpn> -WindowsEmailAddress <TargetUpn>
+```
+
+**Gotchas this encodes:**
+
+- **`Disable-MailUser` is on-premises only** — it does not exist in Exchange Online, so
+  you cannot use it to demote the MailUser. Clearing the `ExchangeGuid` is the cloud path.
+- **The licence toggle (steps 2 + 5) is deliberate.** Clearing the GUID while the licence
+  stays attached does not reliably re-trigger provisioning; removing then re-adding forces
+  a clean evaluation. Do not stop after removing — leaving only the
+  `CROSS_TENANT_USER_DATA_MIGRATION_COMMERCIAL` SKU grants **no** mailbox, so nothing builds.
+- If Outlook still walls after the mailbox exists, confirm `AccountEnabled` is `True`
+  (`Get-MgUser -UserId <TargetUpn> -Property AccountEnabled`).
+
+**IRREVERSIBLE + data safety:** clearing the `ExchangeGuid` ends any chance of the native
+move ever completing for this user. It only touches the **target**; the **source** mailbox
+is untouched and is the **only** copy of their history. The unlicensed source is on a
+~30-day-from-lapse purge clock (no holds on these mailboxes), so **export the source mailbox
+to PST first** — a temporary/trial licence on that one source mailbox + an Outlook *Export
+to a .pst*, or Purview eDiscovery export if the source still has eDiscovery-capable licensing.
+Reload it after provisioning via Outlook drag-and-drop or **Purview → Import PST**
+(`New-MailboxImportRequest` does **not** exist in Exchange Online).
+
+---
+
 ## 12. Manual fallback — completing the migration by hand
 
 If the scripts are blocked (module/tooling breakage, environment issues, or you

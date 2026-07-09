@@ -184,6 +184,15 @@ the migration with native cmdlets when the scripts are blocked) is in
   clears transient corruption; a deterministic one quarantines → **Microsoft support**
   (export the report with `-IncludeReport -DiagnosticInfo 'showtimeslots,verbose'`). See
   **[RUNBOOK.md §11a](RUNBOOK.md)**.
+- **A migrated user can't sign into Outlook / has no mailbox.** The target object is a
+  **MailUser with a licence but no mailbox** — the source `ExchangeGuid` stamped by script
+  31 blocks provisioning while the (now-abandoned) move never completes. Clear the GUID and
+  **toggle the Exchange licence** (remove → clear `ExchangeGuid` → set `UsageLocation` →
+  re-add) so a fresh mailbox provisions; stamp the primary with `Set-Mailbox
+  -WindowsEmailAddress` (**EXO has no `-PrimarySmtpAddress`**), and note **`Disable-MailUser`
+  is on-premises only**. Scripted as `34-Reset-TargetMailUser.ps1`; full procedure incl. the
+  source-PST rescue in **[RUNBOOK.md §11b](RUNBOOK.md)**. Irreversible — export the source
+  mailbox first.
 - **`Set-Mailbox -AttributesToClear` is on-premises only** — you cannot clear a stale
   `MailboxMoveRemoteHostName` on an EXO source that way. Release a stuck move by
   removing the migration user/batch on the **target**; the source clears on its own
